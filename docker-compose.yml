@@ -1,0 +1,89 @@
+services:
+  # MongoDB Database
+  mongo:
+    image: mongo:7.0-alpine
+    container_name: labelscan_mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: mongo
+      MONGO_INITDB_ROOT_PASSWORD: mongo_password
+      MONGO_INITDB_DATABASE: food_label_db
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+    ports:
+      - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: labelscan_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # FastAPI Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: labelscan_backend
+    restart: unless-stopped
+    environment:
+      MONGODB_URL: mongodb://mongo:mongo_password@mongo:27017/food_label_db?authSource=admin
+      MONGODB_DB_NAME: food_label_db
+      SECRET_KEY: ${SECRET_KEY:-super-secret-key-change-in-production-xyz}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      REDIS_URL: redis://redis:6379
+      UPLOAD_DIR: /app/uploads
+      CORS_ORIGINS: '["http://localhost:3000", "http://localhost:80"]'
+      APP_ENV: production
+    volumes:
+      - uploads_data:/app/uploads
+      - reports_data:/app/reports
+    ports:
+      - "8000:8000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: labelscan_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    environment:
+      - VITE_API_URL=http://localhost:8000
+
+volumes:
+  mongo_data:
+  mongo_config:
+  uploads_data:
+  reports_data:
+
+networks:
+  default:
+    name: labelscan_network

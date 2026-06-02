@@ -1,0 +1,12 @@
+Backend + Frontend දෙකම එකවර Run වෙන්න ඕන
+
+Terminal 1
+cd backend
+venv\Scripts\activate
+uvicorn main:app --reload
+
+
+
+Terminal 2
+cd frontend
+npm run dev
